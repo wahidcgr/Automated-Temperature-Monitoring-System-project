@@ -1,0 +1,1051 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Automated Temperature Monitoring System - Location-Based</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    --blue-1: #2c3e50;
+    --blue-2: #3498db;
+    --card-bg: #ffffff;
+    --text: #1f2937;
+    --muted: #64748b;
+    --accent: #0ea5e9;
+    --shadow: 0 10px 30px rgba(0, 0, 0, .15);
+  }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+    color: var(--text);
+    background-color: var(--blue-1);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    position: relative;
+    overflow-x: hidden;
+    transition: background-color 0.5s ease, color 0.5s ease;
+  }
+  .video-background, .image-background {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    min-width: 100%;
+    min-height: 100%;
+    width: auto;
+    height: auto;
+    z-index: -2;
+    transform: translateX(-50%) translateY(-50%);
+    object-fit: cover;
+  }
+  body::before {
+    content: "";
+    position: fixed;
+    top: 0; 
+    left: 0;
+    width: 100%; 
+    height: 100%;
+    background: linear-gradient(135deg, rgba(44,62,80,0.72) 0%, rgba(52,152,219,0.38) 100%);
+    z-index: -1;
+  }
+  body.dark-mode {
+    background: #121212 !important;
+    color: #e0e0e0;
+  }
+  header { width: 100%; max-width: 950px; padding: 28px 22px 0; color: inherit; text-align: center; }
+  header h1 { margin: 0 0 6px 0; font-size: 28px; font-weight: 700; letter-spacing: .2px; }
+  header .subtitle { margin: 0 0 14px 0; font-size: 14px; font-style: italic; color: inherit; }
+  header .clock { font-size: 16px; color: #ffcc70; }
+  .card { width: 100%; max-width: 950px; background: var(--card-bg); border-radius: 16px; box-shadow: var(--shadow); margin: 20px; padding: 22px; display: grid; grid-template-columns: 1.1fr 1fr; gap: 22px; transition: background-color 0.5s ease, color 0.5s ease;}
+  body.dark-mode .card {
+    background: #1e1e1e;
+    color: #ddd;
+    box-shadow: 0 10px 30px rgba(255, 255, 255, 0.1);
+  }
+  @media (max-width: 900px) { .card { grid-template-columns: 1fr; } }
+  .fan-area { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 14px; border-right: 1px dashed #e5e7eb; padding-right: 16px; position:relative;}
+  body.dark-mode .fan-area { border-color: #444; }
+  @media (max-width: 900px) { .fan-area { border-right: none; border-bottom: 1px dashed #e5e7eb; padding-bottom: 16px; } }
+  .fan-wrap { position: relative; width: 190px; height: 210px; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; margin-top: 6px; }
+  .fan-rod { width: 6px; height: 46px; background: linear-gradient(#444, #222); border-radius: 3px; box-shadow: inset 0 0 6px rgba(255, 255, 255, .15); margin-bottom: -10px; z-index: 1; }
+  .fan-rotor { width: 160px; height: 160px; position: relative; transform-origin: center center; }
+  .fan-center { width: 34px; height: 34px; border-radius: 50%; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: radial-gradient(circle at 35% 35%, #8b8b8b, #3a3a3a 60%, #202020 100%); box-shadow: inset -2px -2px 6px rgba(255,255,255,.18), inset 3px 3px 8px rgba(0,0,0,.55), 0 2px 6px rgba(0,0,0,.25); z-index: 2; }
+  .blade { width: 92px; height: 18px; position: absolute; top: 50%; left: 50%; transform-origin: left center; border-radius: 10px 50% 50% 10px; background: linear-gradient(to right, #073763, #0a3d91 55%, #1a4dbf 100%); box-shadow: inset -2px -2px 6px rgba(255,255,255,.35), inset 2px 2px 6px rgba(0,0,0,.25), 0 3px 8px rgba(0,0,0,.12); }
+  .blade:nth-child(1) { transform: rotate(0deg) translateX(50px); }
+  .blade:nth-child(2) { transform: rotate(120deg) translateX(50px); }
+  .blade:nth-child(3) { transform: rotate(240deg) translateX(50px); }
+  .rotate { animation: spin linear infinite; }
+  @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+  .readouts { display: flex; gap: 14px; flex-wrap: wrap; justify-content: center; }
+  .pill { background: #f4f6f8; border: 1px solid #e5e7eb; padding: 10px 14px; border-radius: 999px; font-weight: 600; font-size: 14px; color: #111827; min-width: 170px; text-align: center; }
+  body.dark-mode .pill { background: #2a2a2a; border-color: #444; color: #ccc; }
+  .controls { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 6px; }
+  .btn { border: 0; cursor: pointer; background: #111827; color: #fff; padding: 10px 14px; border-radius: 10px; font-weight: 600; font-size: 14px; transition: transform .05s ease, opacity .2s ease, background .2s ease; }
+  .btn:hover { opacity: .95; }
+  .btn:active { transform: translateY(1px); }
+  .btn.secondary { background: #374151; }
+  .btn.warn { background: #dc2626; }
+  .btn.success { background: #065f46; }
+  .btn.disabled { opacity: .45; pointer-events: none; }
+  .right-panel { display: flex; flex-direction: column; gap: 14px; }
+  .panel { background: #f8fafc; border: 1px solid #e5e7eb; border-radius: 12px; padding: 14px; transition: background-color 0.5s ease, color 0.5s ease; }
+  body.dark-mode .panel { background: #1f1f1f; border-color: #444; color: #ccc; }
+  .panel h4 { margin: 0 0 10px 0; font-size: 16px; color: #0f172a; }
+  body.dark-mode .panel h4 { color: #e0e0e0; }
+  .status-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; color: #0f172a; font-weight: 600; }
+  body.dark-mode .status-row { color: #ddd; }
+  .status-row .badge { padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; background: #e2e8f0; color: #0f172a; border: 1px solid #cbd5e1; }
+  body.dark-mode .status-row .badge { background: #444; color: #ddd; border-color: #666; }
+  .alert { display: none; margin-top: 6px; font-weight: 700; color: #b91c1c; }
+  #freezingAlert { color: #1e40af; font-weight: 700; margin-top: 6px; display: none; }
+  .bottom-info-section { width: 100%; max-width: 950px; margin-bottom: 40px; }
+  .bottom-info-container { display: flex; flex-direction: column; align-items: center; gap: 20px; }
+  .image-row { display: flex; justify-content: center; gap: 20px; flex-wrap: wrap; width: 100%; }
+  .image-row img { width: 30%; max-width: 250px; border-radius: 10px; box-shadow: 0px 3px 8px rgba(0,0,0,0.2); }
+  .info-text { max-width: 950px; padding: 0 10px; text-align: left; color: var(--text); }
+  body.dark-mode .info-text { color: #ccc; }
+  #blastOverlay { position: fixed; inset: 0; width: 100%; height: 100%; display: none; justify-content: center; align-items: center; background: rgba(220, 38, 38, 0.85); z-index: 9999; backdrop-filter: blur(2px);}
+  #blastOverlay video { width: 100%; height: 100%; object-fit: contain; }
+  #blastOverlay h2 { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 40px; font-weight: bold; color: white; text-shadow: 2px 2px 8px black; animation: blastFlash 0.5s alternate infinite; z-index: 10000; pointer-events: none;}
+  @keyframes blastFlash { from { color: #fff; text-shadow: 2px 2px 8px black; } to { color: #ffeb3b; text-shadow: 2px 2px 12px red; } }
+  #freezeOverlay { position: fixed; inset: 0; width: 100%; height: 100%; display: none; justify-content: center; align-items: center; background: rgba(59, 130, 246, 0.85); z-index: 9999; backdrop-filter: blur(2px); flex-direction: column;}
+  #freezeOverlay video { width: 100%; height: 100%; object-fit: contain; }
+  #freezeOverlay h2 { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 40px; font-weight: bold; color: white; text-shadow: 2px 2px 8px black; animation: freezeFlash 0.5s alternate infinite; z-index: 10000; pointer-events: none; }
+  @keyframes freezeFlash { from { background: rgba(59, 130, 246, 0.9); transform: scale(1); } to { background: rgba(59, 130, 246, 0.7); transform: scale(1.03); } }
+  #supercomputerModal { display:none; position:fixed; top:0; left:0; width:100vw; height:100vh; background:rgba(0,0,0,0.6); z-index:11000; justify-content:center; align-items:center;}
+  #supercomputerModal .modal-content { background:#fff; padding:28px; max-width:480px; border-radius:12px; box-shadow:0 2px 16px rgba(0,0,0,0.25); position:relative; max-height: 90vh; overflow-y: auto; }
+  #supercomputerModal .close-btn { position:absolute;top:12px;right:14px;font-size:20px;border:none;background:none;cursor:pointer;}
+  #supercomputerModal h3 {margin-top:0}
+  @media (max-width: 560px) { #supercomputerModal .modal-content { width:95vw; min-width:0; padding:10px; } }
+  .forecast-item { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px dashed #e5e7eb; }
+  body.dark-mode .forecast-item { border-color: #444; }
+  .forecast-item:last-child { border-bottom: none; }
+  .forecast-icon { width: 32px; height: 32px; }
+  .blur-low { filter: blur(0.5px); }
+  .blur-mid { filter: blur(1.2px); }
+  .blur-max { filter: blur(2px); }
+  @keyframes wobble { 0%, 100% { transform: rotate(0deg) translateX(0px); } 25% { transform: rotate(0.2deg) translateX(1px); } 75% { transform: rotate(-0.2deg) translateX(-1px); } }
+  /* Flight Icon and Modal */
+  .flight-btn {
+    border:0; background: none; font-size:25px; cursor:pointer; color: #0ea5e9;
+    position:absolute; top:7px; right:4px; transition: color .15s;
+    z-index:2;
+  }
+  .flight-btn:hover {color:#2563eb;}
+  #flightModal {
+    position:fixed; z-index:12000; left:0; top:0; width:100vw; height:100vh;
+    background: rgba(30,41,59,.94); display: none; justify-content: center; align-items: center; flex-direction: column;
+    transition: background .25s;
+  }
+  #flightModal.active {display: flex;}
+  #flightModal .modal-images { 
+    display: flex; 
+    gap: 32px; 
+    flex-wrap: wrap; 
+    justify-content: center; 
+    align-items: center; 
+    margin-bottom: 20px;
+    max-height: 80vh; /* Set a max height for the container */
+    overflow-y: auto; /* Enable vertical scrolling */
+  }
+  #flightModal img { width: 360px; max-width: 90vw; border-radius: 12px; box-shadow: 0 3px 18px rgba(0,0,0,.32); background: #fff; object-fit: contain;}
+  #flightModal .close-btn { position: absolute; top: 30px; right: 40px; font-size: 32px; color: #fff; background: transparent; border: none; cursor: pointer; z-index: 22;}
+  #flightModal .close-btn:hover {color: #0ea5e9;}
+  @media (max-width: 800px) {
+    #flightModal .modal-images { flex-direction: column; gap: 20px;}
+    #flightModal .close-btn { top:10px; right:16px;}
+    #flightModal img {width: 90vw;}
+  }
+
+    /* HVAC Modal */
+    #hvacModal {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100vw;
+        height: 100vh;
+        background: rgba(0, 0, 0, 0.8);
+        z-index: 13000;
+        display: none;
+        justify-content: center;
+        align-items: center;
+    }
+    #hvacModal .modal-content {
+    background: #111;
+    padding: 20px;
+    max-width: 80vw;
+    max-height: 80vh;
+    border-radius: 10px;
+    position: relative;
+    overflow-y: auto; /* Changed from hidden */
+}
+    #hvacModal video {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        overflow-y: auto;
+    }
+    #hvacModal .close-btn {
+        position: absolute;
+        top: 10px;
+        right: 15px;
+        font-size: 30px;
+        color: #fff;
+        background: none;
+        border: none;
+        cursor: pointer;
+    }
+    /* Thank You Modal */
+    #thankYouModal {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100vw;
+        height: 100vh;
+        background: rgba(0, 0, 0, 0.8);
+        z-index: 14000;
+        display: none;
+        justify-content: center;
+        align-items: center;
+    }
+    #thankYouModal .modal-content {
+        background: #111;
+        padding: 20px;
+        max-width: 90vw;
+        max-height: 90vh;
+        border-radius: 10px;
+        position: relative;
+    }
+    #thankYouModal video {
+        width: 100%;
+        height: auto;
+    }
+    #thankYouModal .close-btn {
+        position: absolute;
+        top: 10px;
+        right: 15px;
+        font-size: 30px;
+        color: #fff;
+        background: none;
+        border: none;
+        cursor: pointer;
+    }
+</style>
+</head>
+<body>
+<video class="video-background" autoplay muted loop playsinline>
+  <source src="PixVerse_V5_Image_Text_360P_a_video_of_automat (3).mp4" type="video/mp4">
+</video>
+<img class="image-background" src="Gemini_Generated_Image_b9q1tmb9q1tmb9q1.png" alt="Bengaluru Cityscape" style="display:none;" />
+<header>
+  <div style="color:#e0d9d9;">
+  <h1>Automated Temperature Monitoring System</h1>
+  <div class="subtitle">Auto-detect &amp; Global City Temperature Monitoring</div>
+  <div class="clock" id="clock">--:--:--</div>
+  </div>
+</header>
+<section class="card">
+  <div class="fan-area">
+    <button class="flight-btn" id="flightBtn" title="Show Flight Images" aria-label="Flight Images">✈️</button>
+    <div style="margin-bottom:14px; text-align:center;">
+      <input type="text" id="cityInput" placeholder="Enter city name (e.g. London)" style="width: 200px; padding: 8px; font-size: 16px; border: 2px solid #0ea5e9; border-radius: 6px;" />
+      <button class="btn secondary" id="fetchCityBtn">Search City Weather</button>
+      <button class="btn secondary" id="detectLocationBtn">Detect My Location</button>
+      <button class="btn secondary" id="arduinoBtn">Use Arduino Sensor</button>
+    </div>
+    <div style="text-align:center; margin: 12px 0; font-weight: 600; color: var(--blue-2);" id="locationDisplay">Location: Unknown</div>
+    <div class="fan-wrap">
+      <div class="fan-rod"></div>
+      <div class="fan-rotor" id="fanRotor" onclick="toggleFan()">
+        <div class="blade"></div>
+        <div class="blade"></div>
+        <div class="blade"></div>
+        <div class="fan-center"></div>
+      </div>
+    </div>
+    <div class="readouts">
+      <div class="pill" id="tempPill">Temp: -- °C</div>
+      <div class="pill" id="rpmPill">Fan: 0 RPM</div>
+      <div class="pill" id="modePill">Mode: Auto</div>
+    </div>
+    <div class="controls">
+      <button class="btn" onclick="changeTemp(-1)">– Decrease</button>
+      <button class="btn" onclick="changeTemp(1)">+ Increase</button>
+      <button class="btn secondary" onclick="toggleUnit()">Toggle °C/°F</button>
+      <button class="btn secondary" id="modeBtn" onclick="toggleMode()">Switch to Manual</button>
+      <button class="btn success" id="powerBtn" onclick="toggleFan()">Fan: ON</button>
+      <button class="btn secondary" onclick="downloadCSV()">Download Data CSV</button>
+      <button class="btn secondary" id="openTextFileBtn">Open Info File</button>
+      <button class="btn secondary" id="howToUseBtn">How to Use in Supercomputers</button>
+      <button class="btn secondary" id="hvacBtn">HVAC</button>
+    </div>
+    <div class="controls" id="manualControls">
+      <button class="btn" onclick="setManual('low')">Low</button>
+      <button class="btn" onclick="setManual('mid')">Medium</button>
+      <button class="btn" onclick="setManual('max')">High</button>
+    </div>
+    <div class="panel" style="max-width:560px;">
+      <div class="status-row">
+        <span>Status:</span>
+        <span class="badge" id="statusBadge">Init</span>
+      </div>
+      <div id="alert" class="alert">⚠️ Overheating detected ( > 35 °C )</div>
+      <div id="freezingAlert">❄️ Freeze Warning: Temperature below 15°C!</div>
+    </div>
+  </div>
+  <div class="right-panel">
+    <div class="panel">
+      <h4>Temperature History</h4>
+      <canvas id="tempChart" height="220"></canvas>
+    </div>
+    <div class="panel">
+      <h4>3-Day Forecast</h4>
+      <div id="forecastContainer">
+        <div class="forecast-item">
+          <span>Loading...</span>
+        </div>
+      </div>
+    </div>
+    <div class="panel">
+      <h4>Notes</h4>
+      <div style="color:#da0d0d; font-size:14px;">
+        • Enter any city name or use 'Detect My Location' to get local weather.<br/>
+        • Thresholds: <strong>&lt; 29 °C → Slow</strong>, <strong>29–31 °C → Medium</strong>, <strong>&gt; 32 °C → Max</strong><br />
+        • 32 °C counts as Medium.<br/>
+        • Auto mode maps temperature to fan speed; Manual mode allows manual fan control.<br/>
+      </div>
+    </div>
+  </div>
+</section>
+<section class="bottom-info-section">
+  <div class="bottom-info-container">
+    <div class="image-row">
+      <img src="images/unnamed (1).png" alt="Temperature Regulation System Prototype" />
+      <img src="images/unnamed (2).png" alt="Digital System Concept" />
+      <img src="images/unnamed (3).png" alt="Server Cooling Fan System" />
+    </div>
+    <div class="info-text">
+       <div style="color:#e0d9d9;">
+      <h2>Automated Temperature Monitoring System</h2>
+      <p>
+        This system automatically detects your location or lets you enter any city worldwide to monitor the temperature and controls the fan speed accordingly.
+      </p>
+      <p>
+        The temperature readings are continuously charted in real time, and the system supports manual override mode to control fan speeds directly.
+      </p>
+      <p>
+        Technology applicable to industrial cooling, home automation, HVAC systems, etc.
+      </p>
+    </div>
+    </div>
+  </div>
+</section>
+<div class="names">
+  <div style="color:#cecac9;">
+  Abdul Wahid<br />
+  Mohammed Mansoor Ahmed<br />
+  Mohammed Muffazall<br />
+  Mohammed Sadiq
+  </div>
+</div>
+<div id="blastOverlay">
+  <video autoplay muted loop playsinline>
+    <source src="openart-video_24be543f_1756914987719.mp4" type="video/mp4">
+  </video>
+  <h2>🔥 SYSTEM OVERHEATING! 🔥</h2>
+</div>
+<div id="freezeOverlay">
+  <video autoplay muted loop playsinline>
+    <source src="openart-video_92ea5363_1756915320864.mp4" type="video/mp4">
+  </video>
+  <h2>❄️ SYSTEM FREEZING! ❄️</h2>
+</div>
+<div id="supercomputerModal">
+  <div class="modal-content">
+    <button class="close-btn" onclick="document.getElementById('supercomputerModal').style.display='none';">&times;</button>
+    <h3 style="color:#0ea5e9; margin-top:0;">How This Project Relates to Supercomputers</h3>
+    <div style="padding-left:10px; color:#111827; font-size:15px;">
+      <p>
+        <span style="color:#2563eb;font-weight:600;">Keeping cool:</span>
+        A supercomputer generates an insane amount of heat, enough to fry its components if not managed properly. Our project uses a simple fan to regulate a single component's temperature. A supercomputer does the same thing, but on a massive scale. It uses thousands of fans, elaborate liquid cooling systems, and specialized infrastructure to keep its thousands of processors from overheating. Our fan is a miniature model of that crucial cooling system.
+      </p>
+      <p>
+        <span style="color:#2563eb;font-weight:600;">Staying informed:</span>
+        Our project's sensor likely measures temperature, and the screen displays that information. That’s a fundamental concept for a supercomputer. These massive machines are covered in sensors—not just to check temperature, but also to monitor power usage, data flow, and the health of every single component. All that information is fed into a central dashboard that technicians use to make sure everything is running smoothly. Our little screen is a basic version of that advanced monitoring system.
+      </p>
+      <p>
+        <span style="color:#2563eb;font-weight:600;">Making smart decisions:</span>
+        The brain of our project (the Arduino) decides when to turn the fan on and off based on the temperature. This is a very simple "feedback loop." Supercomputers use unbelievably complex feedback loops to manage their resources. For example, if one part of the computer starts getting too hot, the system might automatically slow down the work it's doing there, or even shift the tasks to a cooler part of the machine. Our project's simple logic is a great analogy for the incredibly sophisticated resource management that happens inside a supercomputer.
+      </p>
+    </div>
+    <video controls style="width: 100%; margin-top: 20px;">
+        <source src="PixVerse_V5_Image_Text_360P_a_video_of_automat (3).mp4" type="video/mp4">
+        Your browser does not support the video tag.
+    </video>
+  </div>
+</div>
+
+<div id="flightModal">
+  <button class="close-btn" id="closeFlightModal" aria-label="Close">&times;</button>
+  <div class="modal-images">
+    <img src="freepik__the-style-is-candid-image-photography-with-natural__37254.jpeg" alt="Aircraft Jet Engine" />
+    <img src="output.jpg" alt="Electronics Cooling Fan" />
+    <img src="freepik__the-style-is-candid-image-photography-with-natural__37255.jpeg" alt="inside flight"/>
+    <img src="freepik__the-style-is-candid-image-photography-with-natural__5603.jpeg"  alt="original"/>
+  </div>
+</div>
+
+<div id="hvacModal">
+    <div class="modal-content">
+        <button class="close-btn" id="closeHvacModal">&times;</button>
+        <video controls loop>
+            <source src="invideo-ai-1080 HVAC Secrets_ How Your Air Stays Cool! 2025-09-06.mp4" type="video/mp4">
+            Your browser does not support the video tag.
+        </video>
+    </div>
+</div>
+
+<div id="thankYouModal">
+    <div class="modal-content">
+        <button class="close-btn" id="closeThankYouModal">&times;</button>
+        <video id="thankYouVideo" width="100%" height="auto" controls>
+            <source src="PixVerse_V5_Image_Text_360P_a_plane_flying_aft.mp4" type="video/mp4">
+            Your browser does not support the video tag.
+        </video>
+    </div>
+</div>
+
+<div class="button-container" style="display:flex; justify-content:center; margin-bottom: 20px;">
+    <button class="btn secondary" id="thankYouBtn">Thank you</button>
+</div>
+
+<script>
+let tempC = null;
+let showUnit = "C";
+let mode = "auto";
+let manualLevel = "low";
+let fanOn = true;
+const RPM = { low: 200, mid: 400, max: 800 };
+const rotor = document.getElementById("fanRotor");
+const tempPill = document.getElementById("tempPill");
+const rpmPill = document.getElementById("rpmPill");
+const modePill = document.getElementById("modePill");
+const modeBtn = document.getElementById("modeBtn");
+const powerBtn = document.getElementById("powerBtn");
+const manualControls = document.getElementById("manualControls");
+const statusBadge = document.getElementById("statusBadge");
+const alertBox = document.getElementById("alert");
+const blastOverlay = document.getElementById("blastOverlay");
+const blastVideo = blastOverlay.querySelector('video');
+const freezeOverlay = document.getElementById("freezeOverlay");
+const freezeVideo = freezeOverlay.querySelector('video');
+const locationDisplay = document.getElementById("locationDisplay");
+const videoBackground = document.querySelector('.video-background');
+const imageBackground = document.querySelector('.image-background');
+let alarmTriggered = false;
+const WEATHER_API_KEY = 'de5bf9c537b270246ede9151a8dfd3b7';
+let tempSource = "weather"; // "weather" or "arduino"
+let periodicFetchInterval;
+let geolocating = false;
+
+function updateBackground(cityName) {
+  if (cityName && cityName.toLowerCase() === 'bengaluru') {
+    videoBackground.style.display = 'none';
+    imageBackground.style.display = 'block';
+  } else {
+    videoBackground.style.display = 'block';
+    imageBackground.style.display = 'none';
+  }
+}
+
+async function fetchForecastByCoords(lat, lon) {
+  const url = `https://api.openweathermap.org/data/2.5/forecast?lat=${lat}&lon=${lon}&appid=${WEATHER_API_KEY}&units=metric`;
+  const forecastContainer = document.getElementById("forecastContainer");
+  forecastContainer.innerHTML = 'Loading forecast...';
+  try {
+    const response = await fetch(url);
+    const data = await response.json();
+    if (data && data.list) {
+      const dailyForecast = data.list.filter(item => item.dt_txt.includes("12:00:00")).slice(0, 3);
+      forecastContainer.innerHTML = '';
+      dailyForecast.forEach(day => {
+        const date = new Date(day.dt * 1000).toLocaleDateString("en-US", { weekday: 'short' });
+        const temp = day.main.temp.toFixed(1);
+        const description = day.weather[0].description;
+        const iconCode = day.weather[0].icon;
+        const iconUrl = `https://openweathermap.org/img/wn/${iconCode}@2x.png`;
+        const tempString = showUnit === 'C' ? `${temp} °C` : `${((temp * 9 / 5) + 32).toFixed(1)} °F`;
+        const forecastItem = document.createElement("div");
+        forecastItem.className = "forecast-item";
+        forecastItem.innerHTML = `
+          <span>${date}: ${description}</span>
+          <img src="${iconUrl}" alt="${description}" class="forecast-icon">
+          <span>${tempString}</span>
+        `;
+        forecastContainer.appendChild(forecastItem);
+      });
+    } else {
+      throw new Error('Invalid forecast data');
+    }
+  } catch (error) {
+    console.error('Failed to fetch forecast:', error);
+    forecastContainer.innerHTML = 'Failed to load forecast.';
+  }
+}
+async function fetchTempByCity(cityName) {
+  const url = `https://api.openweathermap.org/data/2.5/weather?q=${encodeURIComponent(cityName)}&appid=${WEATHER_API_KEY}&units=metric`;
+  try {
+    const response = await fetch(url);
+    const data = await response.json();
+    if (data && data.main && typeof data.main.temp === 'number') {
+      locationDisplay.textContent = `Location: ${data.name}, ${data.sys.country}`;
+      updateBackground(data.name);
+      fetchForecastByCoords(data.coord.lat, data.coord.lon);
+      return data.main.temp;
+    }
+    throw new Error('Invalid data');
+  } catch {
+    alert('Failed to fetch temperature for city.');
+    return null;
+  }
+}
+async function fetchTempByCoords(lat, lon) {
+  const url = `https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lon}&appid=${WEATHER_API_KEY}&units=metric`;
+  try {
+    const response = await fetch(url);
+    const data = await response.json();
+    if (data && data.main && typeof data.main.temp === 'number') {
+      locationDisplay.textContent = `Location: ${data.name}, ${data.sys.country}`;
+      updateBackground(data.name);
+      fetchForecastByCoords(lat, data.coord.lon);
+      return data.main.temp;
+    }
+    throw new Error('Invalid data');
+  } catch {
+    alert('Failed to fetch temperature for your location.');
+    return null;
+  }
+}
+async function fetchSensorData() {
+    try {
+        const response = await fetch('http://localhost:3000/api/temperature');
+        const data = await response.json();
+        if (data && typeof data.temperature === 'number') {
+            tempC = data.temperature;
+            refreshUI();
+            locationDisplay.textContent = "Location: Arduino DHT11 Sensor";
+            document.getElementById("forecastContainer").innerHTML = 'Forecast not available for sensor data.';
+        } else {
+            locationDisplay.textContent = "Location: Sensor Not Responding";
+        }
+    } catch (error) {
+        console.error('Failed to fetch sensor data:', error);
+        locationDisplay.textContent = "Location: Server Offline";
+    }
+}
+document.getElementById('fetchCityBtn').addEventListener('click', async () => {
+  tempSource = "weather";
+  clearInterval(periodicFetchInterval);
+  const city = document.getElementById('cityInput').value.trim();
+  if (!city) {
+    alert('Please enter a city name.');
+    return;
+  }
+  const temperature = await fetchTempByCity(city);
+  if (temperature !== null) {
+    tempC = temperature;
+    refreshUI();
+  }
+  periodicFetchInterval = setInterval(() => {
+    if (tempSource === "weather" && !geolocating) {
+      // Re-fetch weather data for city periodically
+      const city = document.getElementById('cityInput').value.trim();
+      if (city) {
+          fetchTempByCity(city);
+      }
+    }
+  }, 300000); // 5 minutes
+});
+document.getElementById('detectLocationBtn').addEventListener('click', () => {
+  if (!navigator.geolocation) {
+    alert('Geolocation is not supported by your browser.');
+    return;
+  }
+  tempSource = "weather";
+  geolocating = true;
+  clearInterval(periodicFetchInterval);
+  locationDisplay.textContent = 'Detecting location...';
+  navigator.geolocation.getCurrentPosition(async (position) => {
+    const { latitude, longitude } = position.coords;
+    const temperature = await fetchTempByCoords(latitude, longitude);
+    if (temperature !== null) {
+      tempC = temperature;
+      refreshUI();
+    }
+    geolocating = false;
+    periodicFetchInterval = setInterval(() => {
+        if (tempSource === "weather" && !geolocating) {
+            // Re-fetch weather data for geolocation periodically
+            navigator.geolocation.getCurrentPosition(async (pos) => {
+                fetchTempByCoords(pos.coords.latitude, pos.coords.longitude);
+            });
+        }
+    }, 300000); // 5 minutes
+  }, () => {
+    locationDisplay.textContent = 'Location detection failed.';
+    alert('Failed to get your location.');
+    geolocating = false;
+  });
+});
+document.getElementById('arduinoBtn').addEventListener('click', () => {
+  tempSource = "arduino";
+  clearInterval(periodicFetchInterval);
+  fetchSensorData();
+  periodicFetchInterval = setInterval(() => {
+    if (tempSource === "arduino") {
+      fetchSensorData();
+    }
+  }, 5000); // Fetch data every 5 seconds from sensor
+});
+document.getElementById('howToUseBtn').addEventListener('click', function() {
+  document.getElementById('supercomputerModal').style.display = 'flex';
+});
+document.getElementById('supercomputerModal').addEventListener('click', function(e){
+  if(e.target === this) this.style.display = 'none';
+});
+
+// HVAC Button Logic
+document.getElementById('hvacBtn').addEventListener('click', () => {
+    const hvacModal = document.getElementById('hvacModal');
+    hvacModal.style.display = 'flex';
+    const hvacVideo = hvacModal.querySelector('video');
+    hvacVideo.play();
+});
+
+document.getElementById('closeHvacModal').addEventListener('click', () => {
+    const hvacModal = document.getElementById('hvacModal');
+    hvacModal.style.display = 'none';
+    const hvacVideo = hvacModal.querySelector('video');
+    hvacVideo.pause();
+    hvacVideo.currentTime = 0;
+});
+
+document.getElementById('hvacModal').addEventListener('click', (e) => {
+    if (e.target.id === 'hvacModal') {
+        e.currentTarget.style.display = 'none';
+        const hvacVideo = e.currentTarget.querySelector('video');
+        hvacVideo.pause();
+        hvacVideo.currentTime = 0;
+    }
+});
+
+function tickClock() {
+  document.getElementById("clock").textContent = new Date().toLocaleString();
+}
+tickClock();
+setInterval(tickClock, 1000);
+const ctx = document.getElementById("tempChart").getContext("2d");
+const chart = new Chart(ctx, {
+  type: "line",
+  data: {
+    labels: [],
+    datasets: [{
+      label: "Temperature (°C)",
+      data: [],
+      borderColor: "rgba(52,152,219,1)",
+      backgroundColor: "rgba(52,152,219,.08)",
+      borderWidth: 2,
+      pointRadius: 2,
+      fill: true,
+      tension: 0.25
+    }]
+  },
+  options: {
+    responsive: true,
+    scales: {
+      x: { ticks: { color: "#334155" } },
+      y: { beginAtZero: false, ticks: { color: "#334155" } }
+    },
+    plugins: {
+      legend: { labels: { color: "#334155" } }
+    }
+  }
+});
+function addPointToChart(celsius) {
+  const t = new Date().toLocaleTimeString();
+  chart.data.labels.push(t);
+  chart.data.datasets[0].data.push(celsius);
+  if (chart.data.labels.length > 30) {
+    chart.data.labels.shift();
+    chart.data.datasets[0].data.shift();
+  }
+  chart.update();
+}
+function displayTemp() {
+  if (tempC === null) {
+    tempPill.textContent = 'Temp: --';
+    rpmPill.textContent = 'Fan: 0 RPM';
+    statusBadge.textContent = 'Waiting for data';
+    return;
+  }
+  const val = (showUnit === "C") ? tempC : ((tempC * 9 / 5) + 32);
+  tempPill.textContent = `Temp: ${val.toFixed(1)} °${showUnit}`;
+}
+function setRotorSpeedByLevel(level) {
+  let dur;
+  rotor.className = "fan-rotor";
+  if(fanOn) {
+    switch(level) {
+      case "low":
+        dur = "3s";
+        rotor.classList.add("blur-low");
+        break;
+      case "mid":
+        dur = "1.5s";
+        rotor.classList.add("blur-mid");
+        break;
+      case "max":
+        dur = "0.7s";
+        rotor.classList.add("blur-max");
+        break;
+      default:
+        dur = "3s";
+    }
+    rotor.style.animationDuration = dur;
+    rotor.classList.add("rotate");
+    rpmPill.textContent = `Fan: ${RPM[level]} RPM`;
+  } else {
+    rotor.style.animationDuration = '0s';
+    rotor.classList.remove("rotate", "blur-low", "blur-mid", "blur-max");
+    rpmPill.textContent = "Fan: 0 RPM";
+  }
+}
+function updateStatusBadge(celsius) {
+  if (celsius < 29) {
+    statusBadge.textContent = "Cool (Slow)";
+    statusBadge.style.background = "#dbeafe";
+    statusBadge.style.borderColor = "#bfdbfe";
+    statusBadge.style.color = "#1e3a8a";
+  } else if (celsius <= 31) {
+    statusBadge.textContent = "Warm (Medium)";
+    statusBadge.style.background = "#fef3c7";
+    statusBadge.style.borderColor = "#fde68a";
+    statusBadge.style.color = "#92400e";
+  } else if (celsius > 32) {
+    statusBadge.textContent = "Hot (Max)";
+    statusBadge.style.background = "#fee2e2";
+    statusBadge.style.borderColor = "#fecaca";
+    statusBadge.style.color = "#991b1b";
+  } else {
+    statusBadge.textContent = "Warm (Medium)";
+    statusBadge.style.background = "#fef3c7";
+    statusBadge.style.borderColor = "#fde68a";
+    statusBadge.style.color = "#92400e";
+  }
+}
+function refreshUI() {
+  displayTemp();
+  modePill.textContent = `Mode: ${mode.charAt(0).toUpperCase() + mode.slice(1)}`;
+  modeBtn.textContent = (mode === "auto") ? "Switch to Manual" : "Switch to Auto";
+  manualControls.classList.toggle("disabled", mode === "auto");
+  [...manualControls.querySelectorAll(".btn")].forEach(btn => {
+    btn.classList.toggle("disabled", mode === "auto");
+  });
+  powerBtn.textContent = `Fan: ${fanOn ? "ON" : "OFF"}`;
+  powerBtn.className = "btn " + (fanOn ? "success" : "warn");
+  alertBox.style.display = (tempC > 35) ? "block" : "none";
+  if (tempC > 35) {
+    if (!alarmTriggered) {
+      alert("⚠️ Warning! Temperature exceeded 35°C!");
+      alarmTriggered = true;
+    }
+  } else {
+    alarmTriggered = false;
+  }
+  if (tempC > 40) {
+    blastOverlay.style.display = "flex";
+    blastVideo.play();
+  } else {
+    blastOverlay.style.display = "none";
+    blastVideo.pause();
+    blastVideo.currentTime = 0;
+  }
+  const freezingAlert = document.getElementById("freezingAlert");
+  freezingAlert.style.display = (tempC !== null && tempC < 15) ? "block" : "none";
+  if (tempC !== null && tempC < 10) {
+    freezeOverlay.style.display = "flex";
+    freezeVideo.play();
+  } else {
+    if (freezeOverlay.style.display === "flex" && freezeVideo.paused) {
+      freezeOverlay.style.display = "none";
+      freezeVideo.currentTime = 0;
+    }
+  }
+  if (tempC !== null) {
+    if (mode === "auto") {
+      let level;
+      if (tempC < 29) {
+        level = "low";
+      } else if (tempC <= 31) {
+        level = "mid";
+      } else if (tempC > 32) {
+        level = "max";
+      } else {
+        level = "mid";
+      }
+      setRotorSpeedByLevel(level);
+    } else {
+      setRotorSpeedByLevel(manualLevel);
+    }
+    updateStatusBadge(tempC);
+    addPointToChart(tempC);
+  }
+}
+freezeVideo.addEventListener('ended', () => {
+    freezeOverlay.style.display = "none";
+    freezeVideo.currentTime = 0;
+});
+function changeTemp(deltaC) {
+  if (tempC === null) return;
+  tempC += deltaC;
+  refreshUI();
+}
+function toggleUnit() {
+  showUnit = (showUnit === "C") ? "F" : "C";
+  refreshUI();
+}
+function toggleMode() {
+  mode = (mode === "auto") ? "manual" : "auto";
+  refreshUI();
+}
+function setManual(level) {
+  if (mode !== "manual") return;
+  manualLevel = level;
+  refreshUI();
+}
+function toggleFan() {
+  fanOn = !fanOn;
+  refreshUI();
+}
+function downloadCSV() {
+    const labels = chart.data.labels;
+    const data = chart.data.datasets[0].data;
+    let csvContent = "data:text/csv;charset=utf-8,Time,Temperature°C,Fan Speed\n";
+
+    labels.forEach((label, index) => {
+        const temperature = data[index];
+        let speed;
+
+        if (mode === "auto") {
+            if (temperature < 29) {
+                speed = RPM.low;
+            } else if (temperature <= 31) {
+                speed = RPM.mid;
+            } else if (temperature > 32) {
+                speed = RPM.max;
+            } else {
+                // For temperatures between 31 and 32, it should be medium
+                speed = RPM.mid;
+            }
+        } else {
+            // Manual mode uses the current manualLevel
+            speed = RPM[manualLevel];
+        }
+
+        csvContent += `${label},${temperature},${speed}\n`;
+    });
+
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement("a");
+    link.setAttribute("href", encodedUri);
+    link.setAttribute("download", "temperature_data.csv");
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+}
+document.addEventListener('DOMContentLoaded', () => {
+  document.getElementById('openTextFileBtn').addEventListener('click', () => {
+    const text = `A web page for an Automated Temperature Monitoring System. It's designed to simulate a real-world temperature control application, like those used in server rooms or for home automation. The page features a dynamic display that shows the current temperature, fan speed, and system status, which updates in real time.
+
+-Key Features
+
+*Location-Based Temperature Monitoring: The system can detect the user's current location using browser geolocation or fetch temperature data for any city entered manually. It also has an option to connect to an Arduino sensor for local readings. A background video shows a cityscape, which changes to a still image of Bengaluru if that city is selected.
+
+*Fan Control and Visualization: An animated fan on the page changes its speed (RPM) and visual blur effect based on the temperature. This fan acts as a visual representation of the cooling system.
+
+*Automatic and Manual Modes: The fan operates in two modes:
+
+*Auto Mode: The fan speed automatically adjusts based on predefined temperature thresholds:
+
+< 29 °C: Slow fan speed
+
+29–31 °C: Medium fan speed
+
+> 32 °C: Maximum fan speed
+
+*Manual Mode: Users can manually set the fan speed to low, medium, or high.
+
+*Data and Alerts: A chart plots the temperature history in real time. The system displays alerts for overheating (above 35 °C) and freezing (below 15 °C). For extreme temperatures, animated full-screen overlays with sound effects are triggered. The page also shows a 3-day weather forecast for the monitored location.
+
+-Additional Information: The site provides information on how the system's technology can be applied to supercomputers, and it includes links to videos about HVAC systems and flight-related cooling, along with a "Thank you" video. Users can also download a CSV file of the temperature data.
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+-Technical Breakdown of the Web Page
+
+The web page is built with standard web technologies: HTML for structure, CSS for styling, and JavaScript for functionality.
+
+-HTML Structure
+---------------
+The page is divided into logical sections:
+
+<header>: Contains the title, a subtitle, and a real-time clock.
+
+<section class="card">: This is the main content area, designed to look like a control panel. It's split into two columns on larger screens and stacks vertically on smaller ones.
+
+The left panel (.fan-area) holds the core controls: a text input for city names, buttons for various functions (like searching, using geolocation, or connecting to an Arduino), and the animated fan itself. It also includes display "pills" for temperature, fan RPM, and the current mode.
+
+The right panel (.right-panel) houses the temperature history chart, the 3-day weather forecast, and a notes section explaining the system's logic and thresholds.
+
+<section class="bottom-info-section">: This section provides additional context with images and a text description of the project.
+
+  CSS Styling
+--------------
+  The CSS uses modern features to create a clean, interactive user interface:
+
+Variable-based Design: The :root selector defines CSS variables (e.g., --blue-1, --text) for consistent theming and easy dark mode implementation.
+
+Responsive Design: Media queries (@media (max-width: 900px)) adjust the layout for different screen sizes, ensuring the card and its contents remain usable on mobile devices.
+
+Animations and Visuals: Keyframe animations are used to make the fan rotor spin (@keyframes spin), and CSS transforms are used for positioning and rotation of the fan blades. The full-screen alert overlays also use animations (@keyframes blastFlash, @keyframes freezeFlash) and backdrop-filter for visual effects.
+
+Dynamic Elements: Classes like .disabled, .blur-low, and .dark-mode are added or removed dynamically by JavaScript to change the appearance of elements based on the system's state.
+
+-JavaScript Functionality
+-------------------------
+The JavaScript code makes the web page dynamic and interactive:
+
+State Management: Global variables like tempC, mode, and fanOn track the system's current state.
+
+DOM Manipulation: Functions like refreshUI() are responsible for updating the text content, CSS classes, and visibility of elements on the page based on the current state.
+
+API Integration: The page uses the OpenWeatherMap API to fetch temperature and forecast data by city name or geographic coordinates. It also has a placeholder for fetching data from a local Arduino sensor at a specific endpoint (http://localhost:3000/api/temperature).
+
+Charting: The Chart.js library is used to create and update the real-time line chart for temperature history.
+
+User Interactions: Event listeners handle button clicks to toggle units (toggleUnit()), switch modes (toggleMode()), and change the fan's behavior (toggleFan()).
+
+Overlays and Modals: JavaScript controls the display of several full-screen modals for "supercomputer" information, "flight" images, "HVAC" video, and a "thank you" message.
+
+Voice Commands: The Web Speech API is used to listen for voice commands like "start fan" and "stop fan," providing an alternative way to interact with the system.
+
+Automatic Dark Mode: A function checks the time of day and applies a dark mode theme to the entire page if it's between 6 PM and 6 AM.`;
+    const blob = new Blob([text], { type: 'text/plain' });
+    const url = URL.createObjectURL(blob);
+    window.open(url, '_blank');
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  });
+  function applyDarkModeByTime() {
+    const now = new Date();
+    const hour = now.getHours();
+    const isDark = hour >= 18 || hour < 6;
+    const currentlyDark = document.body.classList.contains('dark-mode');
+    if (isDark && !currentlyDark) {
+      document.body.classList.add('dark-mode');
+    } else if (!isDark && currentlyDark) {
+      document.body.classList.remove('dark-mode');
+    }
+  }
+  applyDarkModeByTime();
+  setInterval(applyDarkModeByTime, 60000);
+  if (navigator.geolocation) {
+    locationDisplay.textContent = 'Detecting your location...';
+    navigator.geolocation.getCurrentPosition(async (position) => {
+      const { latitude, longitude } = position.coords;
+      const temp = await fetchTempByCoords(latitude, longitude);
+      if (temp !== null) {
+        tempC = temp;
+        refreshUI();
+      }
+    }, () => {
+      locationDisplay.textContent = 'Geolocation not supported.';
+    });
+  } else {
+    locationDisplay.textContent = 'Geolocation not supported.';
+  }
+  tickClock();
+  refreshUI();
+  setInterval(tickClock, 1000);
+  setInterval(() => {
+    if (mode === "auto" && tempC !== null && tempSource === "weather") {
+      // Periodic check on weather API every 5 minutes will handle this, so no need for this
+    }
+  }, 7000);
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (SpeechRecognition) {
+    const recognition = new SpeechRecognition();
+    recognition.continuous = true;
+    recognition.interimResults = false;
+    recognition.lang = 'en-US';
+    recognition.onresult = (event) => {
+      const transcript = event.results[event.resultIndex][0].transcript.toLowerCase();
+      if (transcript.includes('stop fan') || transcript.includes('turn off fan')) {
+        if (fanOn) {
+          toggleFan();
+          alert('Fan stopped via voice command.');
+        }
+      }
+      if (transcript.includes('start fan') || transcript.includes('turn on fan')) {
+        if (!fanOn) {
+          toggleFan();
+          alert('Fan started via voice command.');
+        }
+      }
+    };
+    recognition.onerror = (event) => {
+      console.error('Speech recognition error', event.error);
+    };
+    recognition.start();
+  } else {
+    console.warn('Web Speech API not supported in this browser.');
+  }
+  // FLIGHT MODAL logic
+  const flightBtn = document.getElementById('flightBtn');
+  const flightModal = document.getElementById('flightModal');
+  const closeFlightModal = document.getElementById('closeFlightModal');
+  flightBtn.addEventListener('click', () => {
+    flightModal.classList.add('active');
+  });
+  closeFlightModal.addEventListener('click', () => {
+    flightModal.classList.remove('active');
+  });
+  flightModal.addEventListener('click', (e) => {
+    if (e.target === flightModal) flightModal.classList.remove('active');
+  });
+  // Thank You modal logic
+  const thankYouBtn = document.getElementById('thankYouBtn');
+  const thankYouModal = document.getElementById('thankYouModal');
+  const closeThankYouModal = document.getElementById('closeThankYouModal');
+  const thankYouVideo = document.getElementById('thankYouVideo');
+
+  thankYouBtn.addEventListener('click', () => {
+      thankYouModal.style.display = 'flex';
+      thankYouVideo.play();
+  });
+  closeThankYouModal.addEventListener('click', () => {
+      thankYouModal.style.display = 'none';
+      thankYouVideo.pause();
+      thankYouVideo.currentTime = 0;
+  });
+  thankYouModal.addEventListener('click', (e) => {
+      if (e.target === thankYouModal) {
+          thankYouModal.style.display = 'none';
+          thankYouVideo.pause();
+          thankYouVideo.currentTime = 0;
+      }
+  });
+});
+</script>
+</body>
+</html>
